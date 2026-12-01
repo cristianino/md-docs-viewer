@@ -6,7 +6,7 @@ require (
 	github.com/chromedp/chromedp v0.21.0
 	github.com/spf13/cobra v1.10.2
 	github.com/yuin/goldmark v1.8.6
-	golang.org/x/text v0.43.0
+	golang.org/x/text v0.44.0
 )
 
 require (
