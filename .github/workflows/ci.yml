@@ -125,6 +125,13 @@ jobs:
           scripts/package.sh v0.0.0-ci linux amd64 "$RUNNER_TEMP/release"
           tar tzf "$RUNNER_TEMP"/release/*.tar.gz | grep -q '/mdocs$'
           ! tar tzf "$RUNNER_TEMP"/release/*.tar.gz | grep -q '\.go$'
+          # Windows: version resource required by code signing (SignPath)
+          scripts/package.sh v0.0.0-ci windows amd64 "$RUNNER_TEMP/release"
+          unzip -p "$RUNNER_TEMP"/release/*_windows_amd64.zip '*/mdocs.exe' > "$RUNNER_TEMP/mdocs.exe"
+          strings -el "$RUNNER_TEMP/mdocs.exe" > "$RUNNER_TEMP/winres.txt"
+          grep -qx 'mdocs' "$RUNNER_TEMP/winres.txt"
+          grep -qx '0.0.0-ci' "$RUNNER_TEMP/winres.txt"
+          test -z "$(ls rsrc_*.syso 2>/dev/null)"   # build.sh removes its .syso files
 
   docker:
     name: docker images
