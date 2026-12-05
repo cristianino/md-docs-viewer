@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reference copy of the SignPath artifact configuration for mdocs.
+  The active configuration lives in SignPath (project "mdocs"); keep both
+  in sync and review changes like any other build script.
+
+  Input: the "windows-unsigned" GitHub Actions artifact (a ZIP) uploaded by
+  .github/workflows/release.yml with mdocs_windows_amd64.exe and
+  mdocs_windows_arm64.exe at its root. The "version" parameter is the release
+  version without the leading "v" (e.g. 1.2.0); both binaries must carry it
+  in their version resource (scripts/build.sh).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="mdocs" product-version="${version}">
+      <include path="mdocs_windows_amd64.exe" />
+      <include path="mdocs_windows_arm64.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

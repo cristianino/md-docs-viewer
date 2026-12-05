@@ -30,20 +30,66 @@ jobs:
       contents: write
       id-token: write          # Sigstore certificate for the attestation
       attestations: write
+      actions: read            # SignPath downloads the unsigned artifact
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: versión válida
+        id: ver
         run: |
+          echo "ver=${VERSION#v}" >> "$GITHUB_OUTPUT"
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || {
             echo "::error::versión inválida: $VERSION (usa vX.Y.Z o vX.Y.Z-rc1)"; exit 1; }
+      # Windows: build the .exe files first so SignPath can sign them
+      # (Authenticode) before they are packaged, hashed and attested.
+      # Signing runs only when the SignPath variables are set; otherwise the
+      # release is published with unsigned Windows binaries, as before.
+      - name: build Windows binaries
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            scripts/build.sh "$VERSION" windows "$arch" "windows/mdocs_windows_${arch}.exe"
+          done
+      - name: upload unsigned Windows binaries
+        id: unsigned
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-unsigned
+          path: windows/*.exe
+          retention-days: 1
+      # Waits for the release to be approved in SignPath (manual approval).
+      - name: sign Windows binaries (SignPath)
+        id: signpath
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'mdocs' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}   # empty = project default
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.ver.outputs.ver) }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: windows-signed
+      - name: use signed Windows binaries
+        if: steps.signpath.outcome == 'success'
+        run: |
+          set -euo pipefail
+          for f in windows-signed/*.exe; do cp "$f" windows/; done
+          ls -l windows
       - name: empaquetar
         run: |
           set -euo pipefail
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             scripts/package.sh "$VERSION" "${target%/*}" "${target#*/}" release
+          done
+          for arch in amd64 arm64; do
+            MDOCS_BINARY="windows/mdocs_windows_${arch}.exe" scripts/package.sh "$VERSION" windows "$arch" release
           done
           # skill para claude.ai: SKILL.md + binario linux/amd64
           go build -trimpath -ldflags "-s -w -X github.com/cristianino/mdocs/cmd/mdocs.Version=${VERSION#v}" -o "$RUNNER_TEMP/mdocs" .
@@ -66,8 +112,15 @@ jobs:
           pre=""
           case "$VERSION" in *-*) pre="--prerelease";; esac   # v1.0.0-rc1 → pre-release
           # con tag existente lo usa; desde "Run workflow" lo crea sobre este commit
+          signed="Windows binaries are not Authenticode-signed in this release."
+          [ "${{ steps.signpath.outcome }}" = success ] && \
+            signed="Windows binaries: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org)."
+          notes="**Verify:** \`gh attestation verify <file> -R ${GITHUB_REPOSITORY}\` · [Code signing policy](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/master/CODE_SIGNING.md)
+
+          ${signed}"
+          # the notes go before the generated changelog
           gh release create "$VERSION" release/* \
-            --title "$VERSION" --generate-notes --target "$GITHUB_SHA" $pre
+            --title "$VERSION" --notes "$notes" --generate-notes --target "$GITHUB_SHA" $pre
 
   image:
     name: GHCR images

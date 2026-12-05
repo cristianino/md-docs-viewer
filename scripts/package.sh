@@ -5,6 +5,7 @@
 #   scripts/package.sh <versión> <goos> <goarch> [carpeta-salida]
 #   scripts/package.sh v1.2.0 linux amd64          # → release/mdocs_1.2.0_linux_amd64.tar.gz
 #   scripts/package.sh v1.2.0 windows amd64        # → release/mdocs_1.2.0_windows_amd64.zip
+#   MDOCS_BINARY=signed/mdocs_windows_amd64.exe scripts/package.sh v1.2.0 windows amd64
 set -euo pipefail
 
 VERSION="${1:?versión requerida, p. ej. v1.2.0}"
@@ -21,10 +22,13 @@ OUT="$(cd "$OUT" && pwd)"   # ruta absoluta
 bin="mdocs"
 [ "$GOOS" = "windows" ] && bin="mdocs.exe"
 
-echo "→ compilando ${GOOS}/${GOARCH} (${VERSION})"
-CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath \
-  -ldflags "-s -w -X github.com/cristianino/mdocs/cmd/mdocs.Version=${ver}" \
-  -o "${stage}/${bin}" .
+# MDOCS_BINARY: use an already built (e.g. signed) binary instead of building one.
+if [ -n "${MDOCS_BINARY:-}" ]; then
+  echo "→ using ${MDOCS_BINARY} for ${GOOS}/${GOARCH}"
+  cp "$MDOCS_BINARY" "${stage}/${bin}"
+else
+  "$(dirname "$0")/build.sh" "$VERSION" "$GOOS" "$GOARCH" "${stage}/${bin}"
+fi
 
 # Lo necesario para "mdocs serve": las plantillas, Mermaid y el logo por
 # defecto ya van dentro del binario.
