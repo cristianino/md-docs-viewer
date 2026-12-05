@@ -45,6 +45,13 @@ tar xzf mdocs_1.0.0_linux_amd64.tar.gz && cd mdocs_1.0.0_linux_amd64
 ./mdocs serve                  # http://localhost:3000
 ```
 
+**Verify a download:** every release file and Docker image carries a signed [build provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) (Sigstore), proving it was built by this repository's release workflow from the tagged commit:
+
+```bash
+gh attestation verify mdocs_1.0.0_linux_amd64.tar.gz -R cristianino/md-docs-viewer
+gh attestation verify oci://ghcr.io/cristianino/mdocs:1.0.0 -R cristianino/md-docs-viewer
+```
+
 **With Docker:** `docker run -p 8080:8080 -v "$PWD:/work:ro" ghcr.io/cristianino/mdocs` (or `:slim`, without Chrome).
 
 **From source:** see *Quick start* below.

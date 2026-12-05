@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write          # Sigstore certificate for the attestation
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -47,6 +49,16 @@ jobs:
           go build -trimpath -ldflags "-s -w -X github.com/cristianino/mdocs/cmd/mdocs.Version=${VERSION#v}" -o "$RUNNER_TEMP/mdocs" .
           "$RUNNER_TEMP/mdocs" skill zip --with-binary -o "release/mdocs-skill_${VERSION#v}.zip"
           cd release && sha256sum * > checksums.txt && cat checksums.txt
+      # SLSA build provenance signed with Sigstore (keyless): binds every
+      # package to this repo, workflow and commit.
+      # Verify: gh attestation verify <file> -R cristianino/md-docs-viewer
+      - name: attest provenance
+        id: attest
+        uses: actions/attest@v4
+        with:
+          subject-checksums: release/checksums.txt
+      - name: attach attestation bundle
+        run: cp "${{ steps.attest.outputs.bundle-path }}" "release/mdocs_${VERSION#v}.sigstore.json"
       - name: publicar
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,6 +76,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4      # arm64: el apt-get de la imagen completa
@@ -81,7 +96,9 @@ jobs:
           echo "full=$repo:$ver,$repo:latest" >> "$GITHUB_OUTPUT"
           echo "slim=$repo:$ver-slim,$repo:slim" >> "$GITHUB_OUTPUT"
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v7
+        id: full
         with:
           context: .
           target: full
@@ -90,6 +107,7 @@ jobs:
           build-args: VERSION=${{ steps.tags.outputs.ver }}
           tags: ${{ steps.tags.outputs.full }}
       - uses: docker/build-push-action@v7
+        id: slim
         with:
           context: .
           target: slim
@@ -97,3 +115,17 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ steps.tags.outputs.ver }}
           tags: ${{ steps.tags.outputs.slim }}
+      # Provenance pushed to GHCR next to each image.
+      # Verify: gh attestation verify oci://ghcr.io/cristianino/mdocs:<ver> -R cristianino/md-docs-viewer
+      - name: attest full image
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.tags.outputs.repo }}
+          subject-digest: ${{ steps.full.outputs.digest }}
+          push-to-registry: true
+      - name: attest slim image
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.tags.outputs.repo }}
+          subject-digest: ${{ steps.slim.outputs.digest }}
+          push-to-registry: true
