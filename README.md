@@ -8,6 +8,8 @@ Documentation from Markdown files, built for people and for AI agents. A single 
 
 It works offline: Mermaid and the templates are embedded in the binary.
 
+Releases: [download](https://github.com/cristianino/md-docs-viewer/releases) · [Code signing policy](CODE_SIGNING.md)
+
 ## Use mdocs as a skill (Claude and other agents)
 
 The recommended way to use mdocs is to ask an agent: *"document this project"*, *"add an installation page and build the PDF"*, *"export the diagrams to draw.io"*. The skill [`skills/mdocs/SKILL.md`](skills/mdocs/SKILL.md) follows the [Agent Skills](https://code.claude.com/docs/en/skills) format. It tells the agent how to:
@@ -51,6 +53,10 @@ tar xzf mdocs_1.0.0_linux_amd64.tar.gz && cd mdocs_1.0.0_linux_amd64
 gh attestation verify mdocs_1.0.0_linux_amd64.tar.gz -R cristianino/md-docs-viewer
 gh attestation verify oci://ghcr.io/cristianino/mdocs:1.0.0 -R cristianino/md-docs-viewer
 ```
+
+Windows binaries are code-signed through SignPath once the project is accepted in the SignPath Foundation program; see the [Code signing policy](CODE_SIGNING.md).
+
+**Uninstall:** delete the folder you extracted. If you ran `mdocs skill install`, also delete `.claude/skills/mdocs/` (or `~/.claude/skills/mdocs/` with `--global`).
 
 **With Docker:** `docker run -p 8080:8080 -v "$PWD:/work:ro" ghcr.io/cristianino/mdocs` (or `:slim`, without Chrome).
 
